@@ -6,7 +6,7 @@ import {MatInputModule} from '@angular/material/input';
 import {MatSelectModule} from '@angular/material/select';
 import {MatCheckboxModule} from '@angular/material/checkbox';
 import {MatButtonModule} from '@angular/material/button';
-import {IamUser} from './iam.models';
+import {IamUser, MIN_PASSWORD_LENGTH} from './iam.models';
 
 @Component({
   selector: 'sm-iam-user-dialog',
@@ -44,7 +44,10 @@ import {IamUser} from './iam.models';
         } @else {
           <mat-form-field appearance="outline" class="full-width"><mat-label>Temporary password</mat-label>
             <input matInput formControlName="password" type="password" autocomplete="new-password">
-            <mat-hint>At least 12 characters.</mat-hint>
+            <mat-hint>At least {{ minPasswordLength }} characters.</mat-hint>
+            @if (form.controls.password.hasError('minlength')) {
+              <mat-error>Password must be at least {{ minPasswordLength }} characters.</mat-error>
+            }
           </mat-form-field>
           <mat-form-field appearance="outline" class="full-width"><mat-label>Confirm password</mat-label>
             <input matInput formControlName="confirm_password" type="password" autocomplete="new-password">
@@ -81,13 +84,14 @@ export class IamUserDialogComponent {
   protected data = inject<{user?: IamUser}>(MAT_DIALOG_DATA);
   private ref = inject(MatDialogRef<IamUserDialogComponent>);
   protected error = '';
+  protected readonly minPasswordLength = MIN_PASSWORD_LENGTH;
   protected form = new FormGroup({
     username: new FormControl(this.data.user?.username ?? '', [Validators.required, Validators.pattern(/^[a-zA-Z0-9][a-zA-Z0-9._-]{2,63}$/)]),
     display_name: new FormControl(this.data.user?.display_name ?? '', this.data.user ? [Validators.required, Validators.maxLength(128)] : [Validators.maxLength(128)]),
     email: new FormControl(this.data.user?.email ?? '', [Validators.email]),
     role: new FormControl(this.data.user?.role ?? 'user', [Validators.required]),
     status: new FormControl(this.data.user?.status ?? 'active'),
-    password: new FormControl('', this.data.user ? [] : [Validators.required, Validators.minLength(12)]),
+    password: new FormControl('', this.data.user ? [] : [Validators.required, Validators.minLength(MIN_PASSWORD_LENGTH)]),
     confirm_password: new FormControl('', this.data.user ? [] : [Validators.required]),
     must_change_password: new FormControl(true),
   });
@@ -125,7 +129,7 @@ export class IamUserDialogComponent {
       <mat-form-field appearance="outline" class="w-100"><mat-label>Temporary password</mat-label>
         <input matInput [formControl]="password" type="password" autocomplete="new-password">
       </mat-form-field>
-      @if (password.value && password.invalid) { <div class="error">Password must contain at least 12 characters.</div> }
+      @if (password.value && password.invalid) { <div class="error">Password must contain at least {{ minPasswordLength }} characters.</div> }
     </mat-dialog-content>
     <mat-dialog-actions align="end">
       <button mat-button mat-dialog-close>Cancel</button>
@@ -137,6 +141,7 @@ export class IamUserDialogComponent {
 })
 export class IamPasswordDialogComponent {
   private ref = inject(MatDialogRef<IamPasswordDialogComponent>);
-  protected password = new FormControl('', [Validators.minLength(12)]);
+  protected readonly minPasswordLength = MIN_PASSWORD_LENGTH;
+  protected password = new FormControl('', [Validators.minLength(MIN_PASSWORD_LENGTH)]);
   protected reset() { this.ref.close(this.password.value || null); }
 }

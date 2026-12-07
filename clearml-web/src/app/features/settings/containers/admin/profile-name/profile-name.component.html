@@ -86,7 +86,10 @@
               <mat-form-field appearance="outline">
                 <mat-label>New password</mat-label>
                 <input matInput type="password" formControlName="password" autocomplete="new-password">
-                <mat-hint>Use at least 12 characters.</mat-hint>
+                <mat-hint>Use at least {{ minPasswordLength }} characters.</mat-hint>
+                @if (passwordForm.controls.password.hasError('minlength')) {
+                  <mat-error>Password must be at least {{ minPasswordLength }} characters.</mat-error>
+                }
               </mat-form-field>
               <mat-form-field appearance="outline">
                 <mat-label>Confirm new password</mat-label>

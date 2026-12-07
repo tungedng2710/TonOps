@@ -1,7 +1,9 @@
-import {ChangeDetectionStrategy, Component, DestroyRef, inject, signal} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal} from '@angular/core';
+import {DatePipe} from '@angular/common';
 import {Router, RouterLink, ActivatedRoute} from '@angular/router';
 import {Store} from '@ngrx/store';
-import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
+import {takeUntilDestroyed, toSignal} from '@angular/core/rxjs-interop';
+import {map} from 'rxjs';
 import {ApiIamService} from '~/business-logic/api-services/iam.service';
 import {PublicProfile, ProfileProject} from '~/features/settings/iam/iam.models';
 import {selectCurrentUser} from '@common/core/reducers/users-reducer';
@@ -20,7 +22,7 @@ import {openProfileSearch as showProfileSearch} from './profile-search';
 @Component({
   selector: 'sm-profiles',
   standalone: true,
-  imports: [RouterLink, ReportCardComponent, MatButton, MatIcon],
+  imports: [DatePipe, RouterLink, ReportCardComponent, MatButton, MatIcon],
   templateUrl: './profiles.component.html',
   styleUrl: './profiles.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -37,6 +39,12 @@ export class ProfilesComponent {
   profile = signal<PublicProfile | null>(null);
   projects = signal<ProfileProject[]>([]);
   reports = signal<IReport[]>([]);
+  protected view = toSignal(this.route.queryParamMap.pipe(map(params => {
+    const view = params.get('view');
+    return view === 'projects' || view === 'reports' ? view : 'overview';
+  })), {requireSync: true});
+  protected visibleProjects = computed(() => this.view() === 'overview' ? this.projects().slice(0, 4) : this.projects());
+  protected visibleReports = computed(() => this.view() === 'overview' ? this.reports().slice(0, 2) : this.reports());
   reportsLoading = signal(false);
   reportsError = signal('');
   hasMoreReports = signal(false);
@@ -115,7 +123,7 @@ export class ProfilesComponent {
       next: result => {
         if (request !== this.requestId) return;
         if (username !== result.user.username) {
-          void this.router.navigate(['/user', result.user.username], {replaceUrl: true});
+          void this.router.navigate(['/user', result.user.username], {queryParamsHandling: 'preserve', replaceUrl: true});
           return;
         }
         this.profile.set(result.user);

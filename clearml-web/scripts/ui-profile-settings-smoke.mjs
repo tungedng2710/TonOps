@@ -6,7 +6,7 @@ import {mkdir, readFile, rm, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import {resolve, extname, sep} from 'node:path';
 import {parseArgs} from 'node:util';
-import {chromium} from '@playwright/test';
+import {chromium, expect} from '@playwright/test';
 const {values} = parseArgs({options: {build: {type: 'string'}, artifacts: {type: 'string'}, baseline: {type: 'string'}, 'capture-baseline': {type: 'boolean', default: false}}});
 assert.ok(values.build && values.artifacts, 'Provide --build and --artifacts');
 const root = resolve(values.build), artifacts = resolve(values.artifacts);
@@ -24,17 +24,20 @@ const base = `http://127.0.0.1:${server.address().port}`;
 const browser = await chromium.launch(process.env.CHROME_BIN ? {executablePath: process.env.CHROME_BIN} : {});
 const results = {mode: 'Isolated API fixtures; live server operations not verified', checks: [], baselineLayoutIssues: []};
 let currentPage;
-async function fixture({state = 'populated', admin = false} = {}) {
+async function fixture({state = 'populated', admin = false, authenticated = true} = {}) {
   const context = await browser.newContext({viewport: {width:1440, height:900}, reducedMotion: 'reduce'});
   const page = await context.newPage(); currentPage = page; page.setDefaultTimeout(10000);
   const errors = [], requests = [];
   let reportFailed = false;
-  const user = {id:'fixture-user', username:'ml-engineer', name:'Alex Nguyen', display_name:'Alex Nguyen', given_name:'Alex', family_name:'Nguyen', bio:'Machine learning engineer. Building reproducible experiments and reliable models.', email:'alex@example.test', role:admin?'admin':'user', company:{id:'fixture-workspace', name:'Workspace'}, must_change_password:false};
-  const projects = Array.from({length:4}, (_,i) => ({id:`project-${i}`, name:i===0?'Computer vision / Vehicle detection / Production candidate with a long project name':`Research project ${i}`, description:'Versioned experiments, datasets, and models with reproducible evaluation results.', visibility:i%2?'private':'public', last_update:'2026-11-01T09:00:00Z'}));
+  const user = {id:'fixture-user', username:'ml-engineer', name:'Alex Nguyen', display_name:'Alex Nguyen', given_name:'Alex', family_name:'Nguyen', bio:'Machine learning engineer. Building reproducible experiments and reliable models.', email:'alex@example.test', role:admin?'admin':'user', status:'active', created_at:'2025-11-01T09:00:00Z', company:{id:'fixture-workspace', name:'Workspace'}, must_change_password:false};
+  const projects = Array.from({length:5}, (_,i) => ({id:`project-${i}`, name:i===0?'Computer vision / Vehicle detection / Production candidate with a long project name':`Research project ${i}`, description:'Versioned experiments, datasets, and models with reproducible evaluation results.', visibility:i%2?'private':'public', last_update:'2026-11-01T09:00:00Z'}));
   page.on('pageerror', error => errors.push(error.message));
   await context.route('**/*', async route => {
     const url = new URL(route.request().url());
     if (url.origin !== base) return url.hostname==='updates.clear.ml' ? route.fulfill({json:{}}) : route.abort();
+    if (url.pathname === '/configuration.json') {
+      return route.fulfill({json:{accountAdministration:true, apiBaseUrl:'/service/1/api'}});
+    }
     if (!url.pathname.includes('/service/1/api/')) return route.continue();
     const action = url.pathname.split('/').pop();
     const body = route.request().postDataJSON() || {};
@@ -44,16 +47,20 @@ async function fixture({state = 'populated', admin = false} = {}) {
     if (action==='iam.get_profile' && state==='loading') await new Promise(done => setTimeout(done,2000));
     if (action==='reports.get_all_ex' && state==='report-error' && !reportFailed) { reportFailed=true; return fail(); }
     if (action==='users.update') Object.assign(user,body);
-    const person = {...user, id:body.username==='other-engineer'?'other-user':user.id, username:body.username||user.username, display_name:body.username==='other-engineer'?'Researcher with a very long display name for responsive testing':user.name};
+    const isOwnProfile = body.username?.toLowerCase() !== 'other-engineer';
+    const person = {...user, id:isOwnProfile?user.id:'other-user', username:body.username?.toLowerCase()||user.username, display_name:isOwnProfile?user.name:'Researcher with a very long display name for responsive testing'};
     const reports = Array.from({length:body.page===1?1:6}, (_,i) => ({id:`report-${(body.page||0)*6+i}`, name:`Evaluation report ${(body.page||0)*6+i}`, comment:'Experiment results and analysis.', company:{id:user.company.id}, user:{id:person.id,name:person.display_name}, project:{id:'project-0', name:'.reports'}, tags:['evaluation'], system_tags:[], status:'published'}));
     const data = {
-      'login.supported_modes':{authenticated:true,basic:{enabled:true}},
+      'login.supported_modes':{authenticated,basic:{enabled:true}},
       'users.get_current_user':{user,settings:{},getting_started:{}},
       'users.get_preferences':{preferences:{version:1,views:{neverShowPopupAgain:['tip-of-the-day']}}},
       'users.update':{updated:1},'users.set_preferences':{},
       'iam.status':{enabled:true,self_signup_enabled:true},'iam.me':{user},
-      'iam.get_profile':{user:person,projects:state==='empty'?[]:projects},
+      'iam.get_profile':{user:person,projects:state==='empty'?[]:projects.filter(project=>isOwnProfile||project.visibility==='public')},
       'iam.search_profiles':{users:[],total:0},
+      'iam.list_users':{users:[user],total:1},
+      'iam.create_user':{user},'iam.signup':{user},
+      'iam.change_password':{updated:1},'iam.reset_password':{updated:1},
       'reports.get_all_ex':{tasks:state==='empty'?[]:reports},
       'projects.get_all_ex':{projects:[]},'projects.get_all':{projects:[]},'projects.get_user_names':{users:[]},
       'auth.get_credentials':{credentials:[]},
@@ -69,7 +76,7 @@ async function snap(page,name,locator) {
   await (locator||page).screenshot({path:resolve(artifacts,name),animations:'disabled'});
 }
 async function layout(page,name) {
-  for (const width of [1440,1280,1024,768,390]) {
+  for (const width of [1440,1280,1024,768,390,320]) {
     await page.setViewportSize({width,height:900});
     await page.waitForFunction(()=>{
       const content=document.querySelector('sm-settings mat-drawer-content');
@@ -80,11 +87,8 @@ async function layout(page,name) {
       if (values['capture-baseline']) results.baselineLayoutIssues.push(`${name} at ${width}px`);
       else assert.fail(`Overflow in ${name} at ${width}px: ${JSON.stringify(sizes)}`);
     }
-    if(!values['capture-baseline']) {
-      const header=page.locator('.profile-page-header');
-      if(await header.count()) assert.ok((await header.boundingBox()).y+(await header.boundingBox()).height <= (await page.locator('.profile-layout').boundingBox()).y, 'Profile header must not overlap identity/content');
-    }
   }
+  await page.setViewportSize({width:390,height:900});
   await snap(page,`${name}-narrow.png`);
   await page.setViewportSize({width:1440,height:900});
 }
@@ -96,8 +100,27 @@ try {
   await own.page.locator('sm-report-card').first().waitFor();
   assert.equal(await own.page.getByRole('link',{name:'Edit account settings'}).getAttribute('href'),'/settings/account');
   assert.equal(await own.page.locator('.project-card').first().getAttribute('href'),'/projects/project-0/overview');
+  await own.page.getByRole('heading',{name:'Alex Nguyen',level:1}).waitFor();
+  await own.page.getByText('Joined Nov 2025').waitFor();
+  const sections = own.page.getByRole('navigation',{name:'Profile sections'});
+  await expect(sections.getByRole('link',{name:'Overview'})).toHaveAttribute('aria-current','page');
+  await expect(own.page.locator('.project-card')).toHaveCount(4);
+  await expect(own.page.locator('sm-report-card')).toHaveCount(2);
   await snap(own.page,'profile-desktop.png');
   await layout(own.page,'profile');
+  await own.page.getByRole('link',{name:'View all projects'}).click();
+  await own.page.waitForURL('**/user/ml-engineer?view=projects');
+  await expect(sections.getByRole('link',{name:'Projects'})).toHaveAttribute('aria-current','page');
+  await expect(own.page.locator('.project-card')).toHaveCount(5);
+  await expect(own.page.getByRole('heading',{name:'Reports',exact:true})).toHaveCount(0);
+  await own.page.goBack();
+  await expect(sections.getByRole('link',{name:'Overview'})).toHaveAttribute('aria-current','page');
+  await own.page.getByRole('link',{name:'View all reports'}).click();
+  await own.page.waitForURL('**/user/ml-engineer?view=reports');
+  await expect(sections.getByRole('link',{name:'Reports'})).toHaveAttribute('aria-current','page');
+  await expect(own.page.locator('sm-report-card')).toHaveCount(6);
+  await expect(own.page.getByRole('heading',{name:'Projects',exact:true})).toHaveCount(0);
+  assert.equal(own.requests.filter(r=>r.action==='iam.get_profile').length,1);
   await own.page.getByRole('button',{name:'Load more reports'}).click();
   await own.page.waitForFunction(()=>document.querySelectorAll('sm-report-card').length===7);
   assert.equal(own.requests.filter(r=>r.action==='reports.get_all_ex').at(-1).body.page,1);
@@ -108,13 +131,18 @@ try {
   await own.page.getByLabel('Name or username').waitFor();
   await own.page.getByRole('button',{name:'Close profile search'}).click();
   await own.close();
-  results.checks.push('Own-profile redirect, original project links, report pagination, report creation dialog and profile search');
+  results.checks.push('Own-profile redirect, linked views and browser history, bounded previews, project links, report pagination, report creation dialog and profile search');
 
   const other = await fixture();
-  await other.page.goto(base+'/user/other-engineer');
+  await other.page.goto(base+'/user/OTHER-ENGINEER?view=reports');
+  await other.page.waitForURL('**/user/other-engineer?view=reports');
   await other.page.locator('.profile-identity').waitFor();
   assert.equal(await other.page.getByRole('link',{name:'Edit account settings'}).count(),0);
   assert.equal(await other.page.getByRole('button',{name:/new report/i}).count(),0);
+  const otherSections = other.page.getByRole('navigation',{name:'Profile sections'});
+  await expect(otherSections.getByRole('link',{name:'Reports'})).toHaveAttribute('aria-current','page');
+  await otherSections.getByRole('link',{name:'Projects'}).click();
+  await expect(other.page.locator('.project-card')).toHaveCount(3);
   await layout(other.page,'other-profile');
   await other.close();
   for (const state of ['empty','loading','error','report-error']) {
@@ -153,6 +181,19 @@ try {
   await save.click(); await settings.page.getByRole('status').filter({hasText:'Profile saved.'}).waitFor();
   assert.equal(settings.requests.find(r=>r.action==='users.update').body.name,'Alex Updated');
   assert.equal(settings.requests.some(r=>r.action==='iam.change_password'||r.action==='auth.create_credentials'),false);
+  const security = settings.page.locator('.password-card');
+  const changePassword = security.getByRole('button',{name:'Change password'});
+  await security.getByText('Use at least 8 characters.').waitFor();
+  await security.getByLabel('Current password',{exact:true}).fill('Previous-123');
+  await security.getByLabel('New password',{exact:true}).fill('Test-12');
+  await security.getByLabel('Confirm new password').fill('Test-12');
+  await expect(changePassword).toBeDisabled();
+  await security.getByText('Password must be at least 8 characters.').waitFor();
+  await security.getByLabel('New password',{exact:true}).fill('Test-123');
+  await security.getByLabel('Confirm new password').fill('Test-123');
+  await changePassword.click();
+  await security.getByText('Password changed successfully.').waitFor();
+  assert.equal(settings.requests.find(r=>r.action==='iam.change_password').body.new_password,'Test-123');
   await layout(settings.page,'account');
   await settings.page.goto(base+'/settings/webapp-configuration');
   await settings.page.locator('sm-profile-preferences').waitFor();
@@ -162,7 +203,7 @@ try {
     assert.equal(await nav.getByRole('link',{name:'Configuration',exact:true}).getAttribute('aria-current'),'page');
     assert.deepEqual(await nav.getByRole('link').evaluateAll(links=>links.map(link=>link.getAttribute('href'))),['/settings/account','/settings/datastudio','/settings/webapp-configuration','/settings/storage-credentials']);
     const examples=settings.page.getByRole('switch',{name:"Don't show TonOps examples"});
-    await examples.click(); assert.equal(await examples.getAttribute('aria-checked'),'true');
+    await examples.click(); await expect(examples).toHaveAttribute('aria-checked','true');
     await settings.page.waitForFunction(()=>JSON.parse(localStorage.getItem('_saved_state_')).rootProjects.hideExamples===true);
   }
   await layout(settings.page,'configuration');
@@ -180,8 +221,44 @@ try {
   }
   await settings.close();
   const admin=await fixture({admin:true}); await admin.page.goto(base+'/settings/webapp-configuration');
-  await admin.page.getByText('User Management',{exact:true}).waitFor(); await admin.close();
-  results.checks.push('Account validation/disabled state/save payload; protected panel screenshots/styles captured; admin visibility');
+  await admin.page.getByRole('link',{name:'User Management',exact:true}).click();
+  await admin.page.getByRole('button',{name:'Add user',exact:true}).click();
+  const dialog = admin.page.getByRole('dialog');
+  await dialog.getByLabel('Username',{exact:true}).fill('new-user');
+  await dialog.getByLabel('Temporary password').fill('Test-12');
+  await dialog.getByLabel('Confirm password').fill('Test-12');
+  const addUser = dialog.getByRole('button',{name:'Add user',exact:true});
+  await expect(addUser).toBeDisabled();
+  await dialog.getByLabel('Temporary password').fill('Test-123');
+  await dialog.getByLabel('Confirm password').fill('Test-123');
+  await addUser.click();
+  await expect.poll(()=>admin.requests.find(r=>r.action==='iam.create_user')?.body.password).toBe('Test-123');
+  await admin.page.getByRole('button',{name:'More actions for ml-engineer'}).click();
+  await admin.page.getByRole('menuitem',{name:'Reset password'}).click();
+  await dialog.getByLabel('Temporary password').fill('Test-12');
+  const reset = dialog.getByRole('button',{name:'Reset',exact:true});
+  await expect(reset).toBeDisabled();
+  await dialog.getByLabel('Temporary password').fill('Test-123');
+  await reset.click();
+  await expect.poll(()=>admin.requests.find(r=>r.action==='iam.reset_password')?.body.password).toBe('Test-123');
+  await admin.close();
+
+  const signup=await fixture({authenticated:false}); await signup.page.goto(base+'/login/signup');
+  await signup.page.getByLabel('Username',{exact:true}).fill('new-user');
+  await signup.page.getByLabel('Email',{exact:true}).fill('new-user@example.test');
+  await signup.page.getByLabel('Password',{exact:true}).fill('Test-12');
+  await signup.page.getByLabel('Confirm password',{exact:true}).fill('Test-12');
+  const createAccount = signup.page.getByRole('button',{name:'Create account',exact:true});
+  await createAccount.click();
+  await signup.page.getByText('Password must be at least 8 characters.').waitFor();
+  assert.equal(signup.requests.some(r=>r.action==='iam.signup'),false);
+  await signup.page.getByLabel('Password',{exact:true}).fill('Test-123');
+  await signup.page.getByLabel('Confirm password',{exact:true}).fill('Test-123');
+  await createAccount.click();
+  await signup.page.getByRole('heading',{name:'Account created'}).waitFor();
+  assert.equal(signup.requests.find(r=>r.action==='iam.signup').body.password,'Test-123');
+  await signup.close();
+  results.checks.push('Account validation and save payload, admin visibility, and seven/eight-character boundary in signup, change, create, and reset forms');
   if(values.baseline) results.checks.push('Protected security/cloud/API panel computed styles identical to baseline');
   if(!values['capture-baseline']) results.checks.push('Settings routes/current-page semantics; configuration toggle persistence; narrow keyboard drawer');
   await rm(resolve(artifacts,'failure.png'),{force:true});

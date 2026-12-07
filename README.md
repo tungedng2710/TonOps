@@ -92,6 +92,10 @@ run and vehicle training using a portable ClearML Dataset ID.
 
 ### Example pipelines and model endpoints
 
+The [document VLM pipeline](examples/document_vlm/README.md) converts PDFs and
+page images to Markdown and JSONL with Granite-Docling 258M and tracks each step
+in ClearML. It includes a two-page synthetic document for a first run.
+
 To serve existing registered YOLO checkpoints with live endpoint reporting, see
 the [YOLO registry serving example](examples/yolo_serving/README.md).
 

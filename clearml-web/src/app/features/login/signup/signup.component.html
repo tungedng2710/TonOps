@@ -65,9 +65,9 @@
               <button mat-icon-button matSuffix class="password-toggle" type="button" (click)="passwordVisible.set(!passwordVisible())" [attr.aria-label]="passwordVisible() ? 'Hide password' : 'Show password'" [attr.aria-pressed]="passwordVisible()">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>@if (passwordVisible()) { <path d="m3 3 18 18"/> }</svg>
               </button>
-              <mat-hint>At least 12 characters</mat-hint>
+              <mat-hint>At least {{ minPasswordLength }} characters</mat-hint>
               @if (form.controls.password.touched && form.controls.password.invalid) {
-                <mat-error>Password must be at least 12 characters.</mat-error>
+                <mat-error>Password must be at least {{ minPasswordLength }} characters.</mat-error>
               }
             </mat-form-field>
 

@@ -1,5 +1,23 @@
 # UI redesign progress
 
+## 2026-11-26 — Profile views and password minimum
+
+- `/user/:username` now shows the avatar, bio and join date beside an overview
+  and dedicated Projects and Reports views. View links support browser history
+  and sharing. Profile search, project visibility, report pagination and owner
+  actions use the existing APIs.
+- The IAM API and password forms now use an eight-character default minimum.
+  Signup, account password changes, admin user creation and admin resets all
+  rejected seven characters and accepted eight in browser fixtures.
+- Angular production build, focused ESLint, two Angular IAM dialog tests and
+  14 backend IAM tests passed. The production browser fixture passed at widths
+  from 320px to 1440px. Screenshots and results are in
+  `/tmp/clearml-profile-checks/final/`. Verification used isolated fixtures.
+- Centered the circular avatar above the name and removed the identity panel
+  border and background. The avatar is 216px on desktop and 136px on narrow
+  screens. The production build and Chromium checks passed for both uploaded
+  photos and initials. Previews are in `/tmp/clearml-profile-avatar-checks/`.
+
 ## 2026-11-26 — Restored signed-in project access
 
 Removed the guest Projects and Playground pages, anonymous chat, their API

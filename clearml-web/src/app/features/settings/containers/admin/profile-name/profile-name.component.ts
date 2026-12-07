@@ -8,6 +8,7 @@ import {selectCurrentUser} from '@common/core/reducers/users-reducer';
 import {fetchCurrentUser} from '@common/core/actions/users.actions';
 import {ApiUsersService} from '~/business-logic/api-services/users.service';
 import {ApiIamService} from '~/business-logic/api-services/iam.service';
+import {MIN_PASSWORD_LENGTH} from '~/features/settings/iam/iam.models';
 import {ProfileKeyStorageComponent} from '@common/settings/admin/profile-key-storage/profile-key-storage.component';
 import {UserCredentialsComponent} from '~/features/settings/containers/admin/user-credentials/user-credentials.component';
 
@@ -30,6 +31,7 @@ export class ProfileNameComponent {
   profileError = signal('');
   passwordMessage = signal('');
   passwordError = signal('');
+  protected readonly minPasswordLength = MIN_PASSWORD_LENGTH;
   profileForm = new FormGroup({
     name: new FormControl('', [Validators.required, Validators.minLength(2), Validators.maxLength(120)]),
     given_name: new FormControl('', [Validators.maxLength(120)]),
@@ -39,7 +41,7 @@ export class ProfileNameComponent {
   });
   passwordForm = new FormGroup({
     current: new FormControl('', [Validators.required]),
-    password: new FormControl('', [Validators.required, Validators.minLength(12)]),
+    password: new FormControl('', [Validators.required, Validators.minLength(MIN_PASSWORD_LENGTH)]),
     confirm: new FormControl('', [Validators.required])
   });
 

@@ -10,6 +10,7 @@ import {MatProgressSpinnerModule} from '@angular/material/progress-spinner';
 import {Title} from '@angular/platform-browser';
 import {finalize} from 'rxjs/operators';
 import {ApiIamService} from '~/business-logic/api-services/iam.service';
+import {MIN_PASSWORD_LENGTH} from '~/features/settings/iam/iam.models';
 import {ConfigurationService} from '@common/shared/services/configuration.service';
 import {Error as ApiError, ErrorService} from '@common/shared/services/error.service';
 import {AuthShowcaseComponent} from '@common/login/auth-showcase/auth-showcase.component';
@@ -43,6 +44,7 @@ export class SignupComponent {
   protected error = signal('');
   protected passwordVisible = signal(false);
   protected confirmPasswordVisible = signal(false);
+  protected readonly minPasswordLength = MIN_PASSWORD_LENGTH;
 
   protected form = new FormGroup({
     username: new FormControl('', {
@@ -51,7 +53,7 @@ export class SignupComponent {
     }),
     display_name: new FormControl('', {nonNullable: true, validators: [Validators.maxLength(128)]}),
     email: new FormControl('', {nonNullable: true, validators: [Validators.required, Validators.email, Validators.maxLength(254)]}),
-    password: new FormControl('', {nonNullable: true, validators: [Validators.required, Validators.minLength(12), Validators.maxLength(128)]}),
+    password: new FormControl('', {nonNullable: true, validators: [Validators.required, Validators.minLength(MIN_PASSWORD_LENGTH), Validators.maxLength(128)]}),
     confirm_password: new FormControl('', {nonNullable: true, validators: [Validators.required]})
   });
 

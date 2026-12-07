@@ -1,5 +1,11 @@
 # Authenticated UI redesign — first increment
 
+## Profile and password minimum — 2026-11-26 (complete)
+
+- Update `/user/:username` with a profile identity panel and linked Overview, Projects, and Reports views. Retain profile search, content permissions, and existing project and report actions.
+- Set the default password minimum to eight characters in IAM and the four password entry forms. Check acceptance at eight and rejection at seven.
+- Verify profile navigation, desktop and narrow layouts, empty and error states, and the Angular production build.
+
 ## Restore signed-in project access — 2026-11-26 (complete)
 
 - Restore the routes, startup redirects, sidebar and project visibility copy

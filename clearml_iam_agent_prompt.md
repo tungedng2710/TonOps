@@ -1097,7 +1097,7 @@ iam {
     }
 
     password_policy {
-        min_length: 12
+        min_length: 8
     }
 
     lockout {

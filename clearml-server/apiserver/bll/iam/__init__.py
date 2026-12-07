@@ -17,6 +17,7 @@ from apiserver.database.model.user import User as BackendUser
 
 
 USERNAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{2,63}$")
+DEFAULT_MIN_PASSWORD_LENGTH = 8
 
 
 def enabled() -> bool:
@@ -45,7 +46,7 @@ def validate_username(username: str) -> str:
 
 def validate_password(password: str) -> None:
     policy = config.get("apiserver.auth.iam.password_policy", {})
-    min_length = int(policy.get("min_length", 12))
+    min_length = int(policy.get("min_length", DEFAULT_MIN_PASSWORD_LENGTH))
     max_length = int(policy.get("max_length", 128))
     if not isinstance(password, str) or not min_length <= len(password) <= max_length:
         raise errors.bad_request.ValidationError(
@@ -81,7 +82,9 @@ def hash_password(password: str) -> str:
 
 def generate_temporary_password() -> str:
     min_length = int(
-        config.get("apiserver.auth.iam.password_policy.min_length", 12)
+        config.get(
+            "apiserver.auth.iam.password_policy.min_length", DEFAULT_MIN_PASSWORD_LENGTH
+        )
     )
     # The fixed prefix satisfies every optional character-class rule. Keep the
     # generated value inside bcrypt's 72-byte limit.

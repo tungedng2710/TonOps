@@ -35,7 +35,7 @@ def config_get(key, default=None):
         "apiserver.auth.iam.enabled": True,
         "apiserver.auth.iam.self_signup.enabled": True,
         "apiserver.auth.iam.audit.enabled": True,
-        "apiserver.auth.iam.password_policy": {"min_length": 12, "max_length": 128},
+        "apiserver.auth.iam.password_policy": {"min_length": 8, "max_length": 128},
         "apiserver.auth.iam.password_policy.bcrypt_rounds": 4,
         "apiserver.auth.iam.password_policy.history": 2,
         "apiserver.auth.iam.lockout.max_attempts": 5,
@@ -72,14 +72,15 @@ class LocalIAMTest(unittest.TestCase):
 
     def test_password_policy_hash_and_safe_serialization(self):
         with self.assertRaises(APIError):
-            validate_password("short")
-        password_hash = hash_password("Correct-Horse-1")
-        self.assertTrue(verify_password("Correct-Horse-1", password_hash))
+            validate_password("Test-12")
+        password = "Test-123"
+        password_hash = hash_password(password)
+        self.assertTrue(verify_password(password, password_hash))
         self.assertFalse(verify_password("wrong-password", password_hash))
         user = create_user(
             company="company",
             username=" Alice ",
-            password="Correct-Horse-1",
+            password=password,
             role=Role.user,
         )
         self.assertEqual("alice", normalize_username(" Alice "))

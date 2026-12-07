@@ -1,86 +1,134 @@
 <main class="profiles-page">
-  <header class="profile-page-header">
-    <div>
-      <p class="eyebrow">WORKSPACE</p>
-      <h1>Profile</h1>
-      <p class="page-description">People, projects, and the work they share.</p>
-    </div>
-    <button mat-stroked-button type="button" class="profile-search-button" (click)="openProfileSearch()">
-      <mat-icon fontSet="al" fontIcon="al-ico-search"></mat-icon>Find a profile
-    </button>
-  </header>
-
-  @if (loading()) { <p class="status" role="status">Loading…</p> }
-  @if (error()) { <p class="status error" role="alert">{{ error() }}</p> }
-
-  @if (profile(); as person) {
-    <div class="profile-layout">
-      <aside class="profile-identity" aria-labelledby="profile-name">
-        @if (person.avatar) {
-          <img class="avatar large" [src]="person.avatar" [alt]="person.display_name + ' avatar'">
-        } @else {
-          <div class="avatar large placeholder" aria-hidden="true">{{ person.display_name.charAt(0).toUpperCase() }}</div>
-        }
-        <h2 id="profile-name">{{ person.display_name }}</h2>
-        <p class="username">&#64;{{ person.username }}</p>
-        @if (person.role === 'admin') { <span class="role">Admin</span> }
-        @if (person.bio) { <p class="bio">{{ person.bio }}</p> }
-        @if (currentUser()?.id === person.id) {
-          <a class="edit-link" routerLink="/settings/account">Edit account settings</a>
-        }
-      </aside>
-      <div class="profile-content">
-        <section class="projects" aria-labelledby="projects-heading">
-        <header class="section-heading">
-          <div><h2 id="projects-heading">Projects <span class="count">{{ projects().length }}</span></h2><p>Projects visible to you on this profile.</p></div>
-        </header>
-        @if (!projects().length) { <div class="empty"><h3>No projects to show</h3><p>Visible projects will appear here.</p></div> }
-        <div class="project-grid">
-          @for (project of projects(); track project.id) {
-            <a class="project-card" [routerLink]="['/projects', project.id, 'overview']">
-              <div class="project-card-heading"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h4l3 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg><span class="visibility">{{ project.visibility }}</span></div>
-              <h3 class="project-title">{{ project.name }}</h3>
-              @if (project.description) { <p>{{ project.description }}</p> }
-              <div class="project-meta">Updated {{ (project.last_update || project.created || '').slice(0, 10) }}<span aria-hidden="true">↗</span></div>
-            </a>
+  @let person = profile();
+  @let selectedView = view();
+  <div class="profile-layout" [class.has-profile]="person">
+    @if (person) {
+      <header class="profile-identity">
+        <div class="identity-heading">
+          @if (person.avatar) {
+            <img class="avatar" [src]="person.avatar" alt="">
+          } @else {
+            <div class="avatar placeholder" aria-hidden="true">{{ person.display_name.charAt(0).toUpperCase() }}</div>
           }
+          <div>
+            <h1>{{ person.display_name }}</h1>
+            <p class="username">&#64;{{ person.username }}</p>
+          </div>
         </div>
-        </section>
-        <section class="reports" aria-labelledby="reports-heading">
-          <header class="section-heading reports-header">
-            <div><h2 id="reports-heading">Reports</h2><p>Open a report to explore its contents.</p></div>
-            @if (currentUser()?.id === person.id) {
-              <button mat-flat-button data-id="New Report" (click)="openCreateReport()">
-                <mat-icon fontSet="al" fontIcon="al-ico-add"></mat-icon>
-                New report
-              </button>
-            }
-          </header>
-          <div class="report-grid">
-            @for (report of reports(); track report.id) {
-              <sm-report-card
-                [report]="report"
-                [hideMenu]="true"
-                role="link"
-                tabindex="0"
-                [attr.aria-label]="'Open report ' + report.name"
-                (cardClicked)="openReport($event)"
-                (keydown.enter)="openReport(report, $event)"
-              ></sm-report-card>
+        @if (person.bio) {
+          <p class="bio">{{ person.bio }}</p>
+        }
+        @if (person.role === 'admin' || person.created_at) {
+          <div class="identity-meta">
+            @if (person.role === 'admin') { <span class="role">Admin</span> }
+            @if (person.created_at) {
+              <span>Joined <time [attr.datetime]="person.created_at">{{ person.created_at | date:'MMM yyyy' }}</time></span>
             }
           </div>
+        }
+        @if (currentUser()?.id === person.id) {
+          <a mat-stroked-button class="edit-link" routerLink="/settings/account">Edit account settings</a>
+        }
+      </header>
+    }
+
+    <div class="profile-content">
+      <div class="profile-toolbar">
+        @if (person) {
+          <nav class="profile-nav" aria-label="Profile sections">
+            <a routerLink="." [queryParams]="{view: null}" queryParamsHandling="merge"
+              [attr.aria-current]="selectedView === 'overview' ? 'page' : null">Overview</a>
+            <a routerLink="." [queryParams]="{view: 'projects'}" queryParamsHandling="merge"
+              [attr.aria-current]="selectedView === 'projects' ? 'page' : null">Projects</a>
+            <a routerLink="." [queryParams]="{view: 'reports'}" queryParamsHandling="merge"
+              [attr.aria-current]="selectedView === 'reports' ? 'page' : null">Reports</a>
+          </nav>
+        } @else {
+          <h1>Profile</h1>
+        }
+        <button mat-stroked-button type="button" class="profile-search-button" (click)="openProfileSearch()">
+          <mat-icon fontSet="al" fontIcon="al-ico-search"></mat-icon>Find a profile
+        </button>
+      </div>
+
+      @if (loading()) { <p class="status" role="status">Loading…</p> }
+      @if (error()) { <p class="status error" role="alert">{{ error() }}</p> }
+
+      @if (person && selectedView !== 'reports') {
+        <section aria-labelledby="projects-heading">
+          <header class="section-heading">
+            <h2 id="projects-heading">Projects</h2>
+            @if (selectedView === 'overview' && projects().length > visibleProjects().length) {
+              <a class="section-link" routerLink="." [queryParams]="{view: 'projects'}" queryParamsHandling="merge">View all projects</a>
+            }
+          </header>
+          @if (visibleProjects().length) {
+            <ul class="project-list">
+              @for (project of visibleProjects(); track project.id) {
+                <li>
+                  <a class="project-card" [routerLink]="['/projects', project.id, 'overview']" [attr.aria-labelledby]="'profile-project-' + project.id">
+                    <mat-icon class="project-icon" fontSet="al" fontIcon="al-ico-project-path"></mat-icon>
+                    <div class="project-details">
+                      <h3 [id]="'profile-project-' + project.id">{{ project.name }}</h3>
+                      @if (project.description) { <p>{{ project.description }}</p> }
+                      @if (project.last_update || project.created; as updated) {
+                        <div class="project-meta">Updated <time [attr.datetime]="updated">{{ updated | date:'mediumDate' }}</time></div>
+                      }
+                    </div>
+                    <span class="visibility">{{ project.visibility }}</span>
+                  </a>
+                </li>
+              }
+            </ul>
+          } @else {
+            <p class="empty">No projects to show.</p>
+          }
+        </section>
+      }
+
+      @if (person && selectedView !== 'projects') {
+        <section aria-labelledby="reports-heading">
+          <header class="section-heading">
+            <h2 id="reports-heading">Reports</h2>
+            <div class="section-actions">
+              @if (selectedView === 'overview' && (hasMoreReports() || reports().length > visibleReports().length)) {
+                <a class="section-link" routerLink="." [queryParams]="{view: 'reports'}" queryParamsHandling="merge">View all reports</a>
+              }
+              @if (currentUser()?.id === person.id) {
+                <button mat-flat-button type="button" data-id="New Report" (click)="openCreateReport()">
+                  <mat-icon fontSet="al" fontIcon="al-ico-add"></mat-icon>
+                  New report
+                </button>
+              }
+            </div>
+          </header>
+          @if (visibleReports().length) {
+            <div class="report-grid">
+              @for (report of visibleReports(); track report.id) {
+                <sm-report-card
+                  [report]="report"
+                  [hideMenu]="true"
+                  role="link"
+                  tabindex="0"
+                  [attr.aria-label]="'Open report ' + report.name"
+                  (cardClicked)="openReport($event)"
+                  (keydown.enter)="openReport(report, $event)"
+                ></sm-report-card>
+              }
+            </div>
+          }
           @if (reportsLoading()) { <p class="status" role="status">Loading reports…</p> }
           @if (reportsError()) {
             <p class="status error" role="alert">{{ reportsError() }}</p>
-            <button mat-button (click)="loadReports()">Retry</button>
+            <button mat-button type="button" (click)="loadReports()">Retry</button>
           } @else if (!reportsLoading() && !reports().length) {
-            <div class="empty"><h3>No reports to show</h3><p>Reports will appear here when available.</p></div>
+            <p class="empty">No reports to show.</p>
           }
-          @if (hasMoreReports() && !reportsError()) {
-            <button mat-button class="load-more" [disabled]="reportsLoading()" (click)="loadReports()">Load more reports</button>
+          @if (selectedView === 'reports' && hasMoreReports() && !reportsError()) {
+            <button mat-button type="button" class="load-more" [disabled]="reportsLoading()" (click)="loadReports()">Load more reports</button>
           }
         </section>
-      </div>
+      }
     </div>
-  }
+  </div>
 </main>

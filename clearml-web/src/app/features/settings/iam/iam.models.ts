@@ -1,3 +1,5 @@
+export const MIN_PASSWORD_LENGTH = 8;
+
 export type IamRole = 'admin' | 'user';
 export type IamStatus = 'active' | 'disabled';
 

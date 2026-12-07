@@ -21,7 +21,7 @@ describe('IamUserDialogComponent', () => {
 
   it('requires matching policy-length passwords', () => {
     const component = fixture.componentInstance;
-    component['form'].patchValue({username: 'user01', password: 'short', confirm_password: 'short'});
+    component['form'].patchValue({username: 'user01', password: 'Test-12', confirm_password: 'Test-12'});
     expect(component['form'].invalid).toBeTrue();
     component['form'].patchValue({password: 'Temporary-123', confirm_password: 'different-123'});
     component['save']();
@@ -33,9 +33,9 @@ describe('IamUserDialogComponent', () => {
     const component = fixture.componentInstance;
     component['form'].patchValue({
       username: 'user01', display_name: 'User One', role: 'user',
-      password: 'Temporary-123', confirm_password: 'Temporary-123'
+      password: 'Test-123', confirm_password: 'Test-123'
     });
     component['save']();
-    expect(dialogRef.close).toHaveBeenCalledWith(jasmine.objectContaining({username: 'user01', role: 'user'}));
+    expect(dialogRef.close).toHaveBeenCalledWith(jasmine.objectContaining({username: 'user01', role: 'user', password: 'Test-123'}));
   });
 });
