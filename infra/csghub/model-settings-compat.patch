@@ -1,0 +1,119 @@
+diff --git a/common/types/model.go b/common/types/model.go
+index 6a01febb..08d2aecb 100644
+--- a/common/types/model.go
++++ b/common/types/model.go
+@@ -190,39 +190,41 @@ type Model struct {
+ 	// widget UI style: generation,chat
+ 	WidgetType ModelWidgetType `json:"widget_type" example:"generation"`
+ 	// url to interact with the model
+-	Status                  string                  `json:"status" example:"RUNNING"`
+-	UserLikes               bool                    `json:"user_likes"`
+-	Source                  RepositorySource        `json:"source"`
+-	SyncStatus              RepositorySyncStatus    `json:"sync_status"`
+-	EnableInference         bool                    `json:"enable_inference"`
+-	EnableFinetune          bool                    `json:"enable_finetune"`
+-	EnableEvaluation        bool                    `json:"enable_evaluation"`
+-	DisableInferenceReason  string                  `json:"disable_inference_reason" i18n:"model.disable_inference_reason"`
+-	DisableFinetuneReason   string                  `json:"disable_finetune_reason" i18n:"model.disable_finetune_reason"`
+-	DisableEvaluationReason string                  `json:"disable_evaluation_reason" i18n:"model.disable_evaluation_reason"`
+-	BaseModel               string                  `json:"base_model"`
+-	License                 string                  `json:"license"`
+-	ComplianceStatus        ComplianceStatus        `json:"compliance_status"`
+-	CommercialPermission    CommercialPermission    `json:"commercial_permission"`
+-	CanWrite                bool                    `json:"can_write"`
+-	CanRead                 bool                    `json:"can_read"`
+-	CanAdmin                bool                    `json:"can_admin"`
+-	IsOrganization          bool                    `json:"is_organization"`
+-	Namespace               *Namespace              `json:"namespace"`
+-	RecomOpWeight           int                     `json:"recom_op_weight,omitempty"`
+-	Scores                  []WeightScore           `json:"scores"`
+-	SensitiveCheckStatus    string                  `json:"sensitive_check_status"`
+-	MirrorLastUpdatedAt     time.Time               `json:"mirror_last_updated_at"`
+-	Metadata                Metadata                `json:"metadata"`
+-	ReportURL               string                  `json:"report_url"`
+-	MediumRiskCount         int                     `json:"medium_risk_count"`
+-	HighRiskCount           int                     `json:"high_risk_count"`
+-	URL                     string                  `json:"url"`
+-	MirrorTaskStatus        MirrorTaskStatus        `json:"mirror_task_status"`
+-	XnetEnabled             bool                    `json:"xnet_enabled"`
+-	XnetMigrationStatus     XnetMigrationTaskStatus `json:"xnet_migration_status"`
+-	XnetMigrationProgress   int                     `json:"xnet_migration_progress"`
+-	ArchAllowed             bool                    `json:"arch_allowed"`
++	Status                  string               `json:"status" example:"RUNNING"`
++	UserLikes               bool                 `json:"user_likes"`
++	Source                  RepositorySource     `json:"source"`
++	SyncStatus              RepositorySyncStatus `json:"sync_status"`
++	EnableInference         bool                 `json:"enable_inference"`
++	EnableFinetune          bool                 `json:"enable_finetune"`
++	EnableEvaluation        bool                 `json:"enable_evaluation"`
++	DisableInferenceReason  string               `json:"disable_inference_reason" i18n:"model.disable_inference_reason"`
++	DisableFinetuneReason   string               `json:"disable_finetune_reason" i18n:"model.disable_finetune_reason"`
++	DisableEvaluationReason string               `json:"disable_evaluation_reason" i18n:"model.disable_evaluation_reason"`
++	BaseModel               string               `json:"base_model"`
++	License                 string               `json:"license"`
++	ComplianceStatus        ComplianceStatus     `json:"compliance_status"`
++	CommercialPermission    CommercialPermission `json:"commercial_permission"`
++	CanWrite                bool                 `json:"can_write"`
++	CanRead                 bool                 `json:"can_read"`
++	CanAdmin                bool                 `json:"can_admin"`
++	// CanManage preserves the permission field read by the bundled legacy portal.
++	CanManage             bool                    `json:"can_manage"`
++	IsOrganization        bool                    `json:"is_organization"`
++	Namespace             *Namespace              `json:"namespace"`
++	RecomOpWeight         int                     `json:"recom_op_weight,omitempty"`
++	Scores                []WeightScore           `json:"scores"`
++	SensitiveCheckStatus  string                  `json:"sensitive_check_status"`
++	MirrorLastUpdatedAt   time.Time               `json:"mirror_last_updated_at"`
++	Metadata              Metadata                `json:"metadata"`
++	ReportURL             string                  `json:"report_url"`
++	MediumRiskCount       int                     `json:"medium_risk_count"`
++	HighRiskCount         int                     `json:"high_risk_count"`
++	URL                   string                  `json:"url"`
++	MirrorTaskStatus      MirrorTaskStatus        `json:"mirror_task_status"`
++	XnetEnabled           bool                    `json:"xnet_enabled"`
++	XnetMigrationStatus   XnetMigrationTaskStatus `json:"xnet_migration_status"`
++	XnetMigrationProgress int                     `json:"xnet_migration_progress"`
++	ArchAllowed           bool                    `json:"arch_allowed"`
+ 	MultiSource
+ }
+ 
+diff --git a/component/model.go b/component/model.go
+index 05a0c260..dd70062e 100644
+--- a/component/model.go
++++ b/component/model.go
+@@ -640,6 +640,7 @@ func (c *modelComponentImpl) Show(ctx context.Context, namespace, name, currentU
+ 		CanWrite:             permission.CanWrite,
+ 		CanRead:              permission.CanRead,
+ 		CanAdmin:             permission.CanAdmin,
++		CanManage:            permission.CanAdmin,
+ 		IsOrganization:       ns != nil && ns.Type == types.OrganizationNamespaceType,
+ 		Namespace:            ns,
+ 		Metadata: types.Metadata{
+diff --git a/component/model_test.go b/component/model_test.go
+index b85470ff..cec47957 100644
+--- a/component/model_test.go
++++ b/component/model_test.go
+@@ -428,6 +428,7 @@ func TestModelComponent_Show_Syncing(t *testing.T) {
+ 		RepositoryID:         123,
+ 		CanRead:              true,
+ 		CanAdmin:             true,
++		CanManage:            true,
+ 		IsOrganization:       true,
+ 		User:                 &types.User{},
+ 		Path:                 "foo/bar",
+@@ -505,6 +506,7 @@ func TestModelComponent_Show_Mirror(t *testing.T) {
+ 		RepositoryID:         123,
+ 		CanRead:              true,
+ 		CanAdmin:             true,
++		CanManage:            true,
+ 		IsOrganization:       true,
+ 		User:                 &types.User{},
+ 		Path:                 "foo/bar",
+@@ -581,6 +583,7 @@ func TestModelComponent_Show_Repository(t *testing.T) {
+ 		RepositoryID:         123,
+ 		CanRead:              true,
+ 		CanAdmin:             true,
++		CanManage:            true,
+ 		IsOrganization:       true,
+ 		User:                 &types.User{},
+ 		Path:                 "foo/bar",

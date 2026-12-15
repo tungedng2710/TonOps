@@ -1,0 +1,265 @@
+diff --git a/cmd/csghub-user-local/main.go b/cmd/csghub-user-local/main.go
+new file mode 100644
+index 00000000..1707317a
+--- /dev/null
++++ b/cmd/csghub-user-local/main.go
+@@ -0,0 +1,34 @@
++package main
++
++import (
++	"log/slog"
++	"os"
++
++	"github.com/spf13/cobra"
++	"opencsg.com/csghub-server/cmd/csghub-server/cmd/user"
++	"opencsg.com/csghub-server/common/config"
++	csghublog "opencsg.com/csghub-server/common/log"
++)
++
++func main() {
++	var configFile, logLevel, logFormat string
++	root := &cobra.Command{Use: "csghub-user-local", SilenceUsage: true}
++	root.PersistentFlags().StringVar(&configFile, "config", "", "configuration file")
++	root.PersistentFlags().StringVarP(&logLevel, "log-level", "l", "info", "log level")
++	root.PersistentFlags().StringVarP(&logFormat, "log-format", "f", "json", "log format")
++	cobra.OnInitialize(func() {
++		level := slog.LevelInfo
++		_ = level.UnmarshalText([]byte(logLevel))
++		opts := &slog.HandlerOptions{Level: level}
++		var handler slog.Handler = slog.NewJSONHandler(os.Stdout, opts)
++		if logFormat != "json" {
++			handler = slog.NewTextHandler(os.Stdout, opts)
++		}
++		slog.SetDefault(slog.New(&csghublog.ContextHandler{Handler: csghublog.NewRedactingHandler(handler)}))
++		config.SetConfigFile(configFile)
++	})
++	root.AddCommand(user.Cmd)
++	if err := root.Execute(); err != nil {
++		os.Exit(1)
++	}
++}
+diff --git a/common/utils/common/avatar_storage_test.go b/common/utils/common/avatar_storage_test.go
+new file mode 100644
+index 00000000..6cf6f695
+--- /dev/null
++++ b/common/utils/common/avatar_storage_test.go
+@@ -0,0 +1,74 @@
++package common
++
++import (
++	"net/http"
++	"net/http/httptest"
++	"net/url"
++	"strings"
++	"testing"
++)
++
++func TestAvatarStorageOriginAndContent(t *testing.T) {
++	png := append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, 32)...)
++	content := png
++	getStatus := http.StatusOK
++	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		w.Header().Set("Content-Type", "application/octet-stream")
++		if r.Method == http.MethodHead {
++			return
++		}
++		if r.Header.Get("Range") != "bytes=0-511" {
++			t.Error("image probe did not limit its byte range")
++		}
++		w.WriteHeader(getStatus)
++		_, _ = w.Write(content)
++	}))
++	defer server.Close()
++	originalHost, originalClient := imageHostValidator, imageHTTPClient
++	imageHostValidator = func(string) error { return nil }
++	imageHTTPClient = server.Client()
++	t.Cleanup(func() { imageHostValidator, imageHTTPClient = originalHost, originalClient })
++	imageURL := server.URL + "/csghub-portal-public/avatar"
++	if err := ValidateImageURLWithTrustedOrigin(imageURL, server.URL); err != nil {
++		t.Fatalf("uploaded PNG with generic S3 content type was rejected: %v", err)
++	}
++	if err := ValidateImageURL(imageURL); err == nil {
++		t.Fatal("unconfigured custom port was accepted")
++	}
++	u, _ := url.Parse(server.URL)
++	for _, origin := range []string{
++		"http://different.example:" + u.Port(),
++		"http://127.0.0.1:1",
++		"https://" + u.Host,
++		server.URL + "/other-path",
++		server.URL + "?other=query",
++		"",
++	} {
++		if err := ValidateImageURLWithTrustedOrigin(imageURL, origin); err == nil {
++			t.Errorf("origin %q incorrectly trusted", origin)
++		}
++	}
++	for _, suffix := range []string{"#fragment", "@evil.example:7874/avatar"} {
++		badURL := imageURL + suffix
++		if suffix[0] == '@' {
++			badURL = server.URL + suffix
++		}
++		if err := ValidateImageURLWithTrustedOrigin(badURL, server.URL); err == nil {
++			t.Errorf("unsafe URL %q accepted", badURL)
++		}
++	}
++	content = []byte("<html>not an image</html>")
++	if err := ValidateImageURLWithTrustedOrigin(imageURL, server.URL); err == nil || !strings.Contains(err.Error(), "content type") {
++		t.Fatalf("non-image bytes were accepted: %v", err)
++	}
++	content = png
++	getStatus = http.StatusFound
++	if err := ValidateImageURLWithTrustedOrigin(imageURL, server.URL); err == nil {
++		t.Fatal("image GET redirect was accepted")
++	}
++	getStatus = http.StatusOK
++	imageHostValidator = originalHost
++	if err := ValidateImageURLWithTrustedOrigin(imageURL, server.URL); err == nil {
++		t.Fatal("trusting the origin bypassed the private IP restriction")
++	}
++}
+diff --git a/common/utils/common/url.go b/common/utils/common/url.go
+index 2dd725ef..cb7411e5 100644
+--- a/common/utils/common/url.go
++++ b/common/utils/common/url.go
+@@ -68,6 +68,16 @@ var imageHTTPClient = &http.Client{
+ // the remote resource is a PNG or JPEG image by fetching its Content-Type.
+ // The HTTP transport validates the actual connected IP to prevent DNS rebinding.
+ func ValidateImageURL(urlString string) error {
++	return validateImageURL(urlString, "")
++}
++
++// ValidateImageURLWithTrustedOrigin also accepts the configured storage port.
++// Host/IP checks, redirect rejection, and image content checks still apply.
++func ValidateImageURLWithTrustedOrigin(urlString, trustedOrigin string) error {
++	return validateImageURL(urlString, trustedOrigin)
++}
++
++func validateImageURL(urlString, trustedOrigin string) error {
+ 	if urlString == "" {
+ 		return fmt.Errorf("url is empty")
+ 	}
+@@ -87,7 +97,8 @@ func ValidateImageURL(urlString string) error {
+ 	if err := imageHostValidator(u.Hostname()); err != nil {
+ 		return err
+ 	}
+-	if err := imagePortValidator(u.Port()); err != nil {
++	trusted := matchesImageOrigin(u, trustedOrigin)
++	if err := imagePortValidator(u.Port()); err != nil && !trusted {
+ 		return err
+ 	}
+ 
+@@ -104,6 +115,9 @@ func ValidateImageURL(urlString string) error {
+ 	if resp.StatusCode >= 400 {
+ 		return fmt.Errorf("image url returned status %d", resp.StatusCode)
+ 	}
++	if trusted {
++		return validateImageBytes(urlString)
++	}
+ 
+ 	contentType := resp.Header.Get("Content-Type")
+ 	mediaType, _, err := mime.ParseMediaType(contentType)
+@@ -119,6 +133,41 @@ func ValidateImageURL(urlString string) error {
+ 	}
+ }
+ 
++func matchesImageOrigin(u *url.URL, origin string) bool {
++	trusted, err := url.Parse(origin)
++	return err == nil && trusted.Host != "" && trusted.Path == "" &&
++		trusted.RawQuery == "" && trusted.Fragment == "" && trusted.User == nil &&
++		u.User == nil && u.Fragment == "" && u.Scheme == trusted.Scheme &&
++		strings.EqualFold(u.Host, trusted.Host)
++}
++
++// The portal streams uploaded images to S3 as application/octet-stream.
++// Sniff the actual bytes instead of relying on object metadata.
++func validateImageBytes(urlString string) error {
++	req, err := http.NewRequest(http.MethodGet, urlString, nil)
++	if err != nil {
++		return err
++	}
++	req.Header.Set("Range", "bytes=0-511")
++	resp, err := imageHTTPClient.Do(req)
++	if err != nil {
++		return fmt.Errorf("failed to fetch image content: %w", err)
++	}
++	defer resp.Body.Close()
++	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
++		return fmt.Errorf("image url returned status %d", resp.StatusCode)
++	}
++	content, err := io.ReadAll(io.LimitReader(resp.Body, 512))
++	if err != nil {
++		return fmt.Errorf("failed to read image content: %w", err)
++	}
++	mediaType := http.DetectContentType(content)
++	if mediaType != "image/png" && mediaType != "image/jpeg" {
++		return fmt.Errorf("image content type is %s, must be image/png or image/jpeg", mediaType)
++	}
++	return nil
++}
++
+ // validateImageHost checks that the host does not resolve to a private,
+ // loopback, link-local, or unspecified IP address.
+ func validateImageHost(host string) error {
+diff --git a/user/component/user.go b/user/component/user.go
+index a75b5ffd..7e60a93c 100644
+--- a/user/component/user.go
++++ b/user/component/user.go
+@@ -8,6 +8,7 @@ import (
+ 	"fmt"
+ 	"log/slog"
+ 	"math/rand"
++	"slices"
+ 	"sync"
+ 	"time"
+ 
+@@ -335,7 +336,12 @@ func (c *userComponentImpl) UpdateByUUID(ctx context.Context, req *types.UpdateU
+ 	var oldUser = *user
+ 
+ 	if req.Avatar != nil && *req.Avatar != "" && *req.Avatar != user.Avatar {
+-		if err := common.ValidateImageURL(*req.Avatar); err != nil {
++		scheme := "http"
++		if c.config.S3.EnableSSL {
++			scheme = "https"
++		}
++		storageOrigin := scheme + "://" + c.config.S3.Endpoint
++		if err := common.ValidateImageURLWithTrustedOrigin(*req.Avatar, storageOrigin); err != nil {
+ 			return errorx.ReqParamInvalid(err, errorx.Ctx().Set("param", "avatar"))
+ 		}
+ 	}
+@@ -697,7 +703,17 @@ func (c *userComponentImpl) GetInternal(ctx context.Context, userNameOrUUID stri
+ 	if err != nil {
+ 		return nil, fmt.Errorf("failed to find user by name or uuid '%s' in db,error:%w", userNameOrUUID, err)
+ 	}
+-	return c.buildUserInfo(ctx, dbuser, false)
++	profile, err := c.buildUserInfo(ctx, dbuser, false)
++	if err != nil {
++		return nil, err
++	}
++	// The bundled portal recognizes legacy role names instead of is_super_admin.
++	// Advertise its alias only for a verified global grant; backend authorization
++	// continues to use the live role assignments in the database.
++	if profile.SuperAdmin && !slices.Contains(profile.Roles, "admin") {
++		profile.Roles = append(profile.Roles, "admin")
++	}
++	return profile, nil
+ }
+ 
+ // Get exposes full profiles to authorized administrator requests, the owner, or legacy global administrators.
+diff --git a/user/component/user_test.go b/user/component/user_test.go
+index 576de040..ed21e75d 100644
+--- a/user/component/user_test.go
++++ b/user/component/user_test.go
+@@ -1425,7 +1425,11 @@ func TestUserComponent_Get_RoleAssignments(t *testing.T) {
+ 
+ 			internal, err := uc.GetInternal(ctx, tt.user.Username, false)
+ 			require.NoError(t, err)
+-			require.ElementsMatch(t, tt.wantRoles, internal.Roles)
++			internalRoles := append([]string(nil), tt.wantRoles...)
++			if tt.wantSuperAdmin {
++				internalRoles = append(internalRoles, "admin")
++			}
++			require.ElementsMatch(t, internalRoles, internal.Roles)
+ 			require.Equal(t, tt.wantAdmin, internal.Admin)
+ 			require.Equal(t, tt.wantSuperAdmin, internal.SuperAdmin)
+ 

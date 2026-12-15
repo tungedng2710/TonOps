@@ -1,0 +1,7 @@
+FROM registry.opencsg.com/opencsghq/omnibus-csghub:v2.7.0-ce@sha256:839e615d0d730589743b2151e8bcc32a08babb98be901561769774bbe518bf5d
+
+# Keep the original binary for every service except the patched user service.
+COPY csghub-user-local /opt/csghub/embedded/bin/csghub-user-local
+RUN chmod 755 /opt/csghub/embedded/bin/csghub-user-local \
+    && sed -i 's|/opt/csghub/embedded/bin/csghub-server|/opt/csghub/embedded/bin/csghub-user-local|' \
+       /opt/csghub/embedded/sv/user/templates/run.sample

@@ -1,0 +1,54 @@
+diff --git a/api/workflow/activity/sync_as_client.go b/api/workflow/activity/sync_as_client.go
+index f1c287e4..8660b5d3 100644
+--- a/api/workflow/activity/sync_as_client.go
++++ b/api/workflow/activity/sync_as_client.go
+@@ -8,7 +8,7 @@ import (
+ )
+ 
+ func (a *Activities) SyncAsClient(ctx context.Context) error {
+-	if a.config.Saas {
++	if a.config.Saas || !a.config.MultiSync.Enabled {
+ 		return nil
+ 	}
+ 	setting, err := a.stores.syncClientSetting.First(ctx)
+diff --git a/api/workflow/activity/sync_as_client_ce_test.go b/api/workflow/activity/sync_as_client_ce_test.go
+new file mode 100644
+index 00000000..cfaef186
+--- /dev/null
++++ b/api/workflow/activity/sync_as_client_ce_test.go
+@@ -0,0 +1,35 @@
++//go:build !ee && !saas
++
++package activity
++
++import (
++	"context"
++	"errors"
++	"testing"
++
++	"github.com/stretchr/testify/mock"
++	"github.com/stretchr/testify/require"
++	mockdb "opencsg.com/csghub-server/_mocks/opencsg.com/csghub-server/builder/store/database"
++	"opencsg.com/csghub-server/common/config"
++)
++
++func TestSyncAsClientDisabled(t *testing.T) {
++	for _, saas := range []bool{false, true} {
++		cfg := &config.Config{Saas: saas}
++		cfg.MultiSync.Enabled = saas
++		// Nil dependencies ensure disabled jobs return before reading settings or
++		// calling any remote catalog endpoint.
++		a := &Activities{config: cfg}
++		require.NoError(t, a.SyncAsClient(context.Background()))
++	}
++}
++
++func TestSyncAsClientEnabledLoadsSettings(t *testing.T) {
++	cfg := &config.Config{}
++	cfg.MultiSync.Enabled = true
++	settings := mockdb.NewMockSyncClientSettingStore(t)
++	want := errors.New("settings unavailable")
++	settings.EXPECT().First(mock.Anything).Return(nil, want).Once()
++	a := &Activities{config: cfg, stores: stores{syncClientSetting: settings}}
++	require.ErrorIs(t, a.SyncAsClient(context.Background()), want)
++}

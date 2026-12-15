@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>YOLO Object Detection</title>
+  <link rel="stylesheet" href="static/space.css">
+  <script defer src="static/space.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>YOLO Object Detection</h1>
+      <p>Upload an image or try the sample to find objects.</p>
+      <p class="model"><a href="model/yolo12n.onnx" download>Download the YOLO12n model (ONNX)</a></p>
+    </header>
+    <section class="workspace" aria-label="Object detection workspace">
+      <div class="preview">
+        <p id="placeholder">Your image will appear here.</p>
+        <canvas id="canvas" hidden aria-label="Image with detection boxes"></canvas>
+      </div>
+      <section class="controls" aria-label="Detection controls">
+        <form id="form">
+          <label for="image">Image</label>
+          <input id="image" type="file" accept="image/jpeg,image/png,image/webp">
+          <small>JPEG, PNG, or WebP, up to 10 MB</small>
+          <button id="sample" type="button" class="secondary">Load street sample</button>
+          <label for="confidence" class="threshold">Minimum confidence <output id="value" for="confidence">35%</output></label>
+          <input id="confidence" type="range" min="5" max="95" value="35" step="5">
+          <button id="detect" type="submit" disabled>Detect objects</button>
+        </form>
+        <p id="status" role="status" aria-live="polite"></p>
+        <div id="results" hidden>
+          <h2>Detections</h2>
+          <ul id="detections"></ul>
+        </div>
+      </section>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,8 @@
+FROM mlops-csghub:v2.7.0-ce-local4
+
+COPY csghub-server-local-space /opt/csghub/embedded/bin/csghub-server-local
+COPY configure-local-space.py /opt/csghub/overrides/configure-local-space.py
+RUN chmod 755 /opt/csghub/embedded/bin/csghub-server-local \
+    && LD_LIBRARY_PATH=/opt/csghub/embedded/sv/gitaly/lib \
+       PYTHONHOME=/opt/csghub/embedded/sv/gitaly \
+       /opt/csghub/embedded/sv/gitaly/bin/python3.9 /opt/csghub/overrides/configure-local-space.py

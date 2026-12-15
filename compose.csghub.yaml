@@ -1,0 +1,97 @@
+name: mlops-csghub
+
+services:
+  csghub:
+    image: mlops-csghub:v2.7.0-ce-local7
+    pull_policy: never
+    restart: unless-stopped
+    environment:
+      CSGHUB_OMNIBUS_CONFIG: |
+        csghub:
+          external_url: "${CSGHUB_EXTERNAL_URL:-http://${CSGHUB_PUBLIC_HOST:-27.66.108.30}:3000}"
+        casdoor:
+          listen: "127.0.0.1:7872"
+          force_language: "en"
+        gitlab_shell:
+          ssh_port: 7875
+        minio:
+          external_url: "http://${CSGHUB_PUBLIC_HOST:-27.66.108.30}:7874"
+          environments:
+            MINIO_BROWSER_REDIRECT_URL: "http://${CSGHUB_PUBLIC_HOST:-27.66.108.30}:7874/console/"
+        registry:
+          storage:
+            s3:
+              region_endpoint: "http://127.0.0.1:9001"
+        portal:
+          s3:
+            endpoint: "${CSGHUB_PUBLIC_HOST:-27.66.108.30}:7874"
+        server:
+          multi_sync:
+            enabled: false
+          s3:
+            endpoint: "${CSGHUB_PUBLIC_HOST:-27.66.108.30}:7874"
+          telemetry:
+            enable: false
+    ports:
+      - "0.0.0.0:3000:80"
+      - "0.0.0.0:7872:7872"
+      - "0.0.0.0:7874:9000"
+      - "0.0.0.0:7875:7875"
+    volumes:
+      - csghub-etc:/etc/csghub
+      - csghub-logs:/var/log/csghub
+      - csghub-data:/var/opt/csghub
+    shm_size: 512m
+    cpus: 4
+    mem_limit: 8g
+    healthcheck:
+      test: [CMD-SHELL, "curl -fsS http://127.0.0.1:8080/healthz >/dev/null && curl -fsS http://127.0.0.1:80/ >/dev/null"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 5m
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: "3"
+
+  yolo-space:
+    image: mlops-csghub-yolo-space:local
+    build: ./infra/csghub/yolo-space
+    restart: unless-stopped
+    environment:
+      CSGHUB_SPACE_ACCESS_URL: http://csghub/api/v1/spaces/tungn197/yolo-object-detection/branches
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    cpus: 2
+    mem_limit: 1g
+
+  latex-space:
+    image: mlops-csghub-latex-space:cuda
+    build:
+      context: ./infra/csghub/latex-space
+      args:
+        ONNXRUNTIME_PACKAGE: "onnxruntime-gpu[cuda,cudnn]==1.26.0"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${CSGHUB_LATEX_GPU_DEVICE:-GPU-8ef47b4e-3c93-e116-7490-4067d7b7e127}"]
+              capabilities: [gpu]
+    restart: unless-stopped
+    environment:
+      LATEX_OCR_DEVICE: cuda
+      CSGHUB_SPACE_ACCESS_URL: http://csghub/api/v1/spaces/tungn197/latex-ocr/branches
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    cpus: 2
+    mem_limit: 2g
+
+volumes:
+  csghub-etc:
+  csghub-logs:
+  csghub-data:

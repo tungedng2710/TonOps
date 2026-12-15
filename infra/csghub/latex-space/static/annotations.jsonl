@@ -1,0 +1,6 @@
+{"image": "samples/energy.png", "label": "Mass\u2013energy equivalence", "latex": "E=mc^{2}"}
+{"image": "samples/fraction.png", "label": "Fraction and radical", "latex": "\\frac{a+b}{\\sqrt{x}}"}
+{"image": "samples/integral.png", "label": "Definite integral", "latex": "\\int_{0}^{1}x^{2}\\,dx=\\frac{1}{3}"}
+{"image": "samples/quadratic.png", "label": "Quadratic formula", "latex": "x=\\frac{-b\\pm\\sqrt{b^{2}-4ac}}{2a}"}
+{"image": "samples/sum.png", "label": "Summation", "latex": "\\sum_{k=1}^{n}k=\\frac{n(n+1)}{2}"}
+{"image": "samples/matrix.png", "label": "Matrix", "latex": "\\begin{pmatrix}1&2\\\\3&4\\end{pmatrix}"}

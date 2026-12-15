@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LaTeX OCR</title>
+<link rel="stylesheet" href="static/space.css">
+<script defer src="static/space.js"></script>
+</head>
+<body>
+<main>
+  <header>
+    <h1>LaTeX OCR</h1>
+    <p>Upload a cropped math formula to convert it to LaTeX.</p>
+    <p class="model"><a href="/models/tungn197/latex-ocr-onnx?tab=files" target="_top">Model weights</a> · <a href="/datasets/tungn197/latex-ocr-samples?tab=files" target="_top">Demo dataset</a></p>
+  </header>
+  <section class="workspace" aria-label="Formula recognition">
+    <div class="preview"><img id="preview" alt="Formula to transcribe"><p id="placeholder">Your formula will appear here.</p></div>
+    <section class="controls">
+      <form id="form">
+        <label for="image">Upload a formula image</label>
+        <input id="image" type="file" accept="image/png,image/jpeg,image/webp">
+        <small>PNG, JPEG, or WebP · up to 10 MB</small>
+        <label for="sample">Or choose a sample</label>
+        <select id="sample">
+          <option value="energy">Mass–energy equivalence</option>
+          <option value="fraction">Fraction and radical</option>
+          <option value="integral">Definite integral</option>
+          <option value="quadratic">Quadratic formula</option>
+          <option value="sum">Summation</option>
+          <option value="matrix">Matrix</option>
+        </select>
+        <button id="submit" type="submit">Recognize formula</button>
+      </form>
+      <p id="status" role="status"></p>
+      <div id="results" hidden>
+        <label for="latex">Recognized LaTeX</label>
+        <textarea id="latex" rows="4" readonly spellcheck="false"></textarea>
+        <button type="button" id="copy" class="secondary">Copy LaTeX</button>
+        <p id="reference" hidden></p>
+      </div>
+    </section>
+  </section>
+</main>
+</body>
+</html>

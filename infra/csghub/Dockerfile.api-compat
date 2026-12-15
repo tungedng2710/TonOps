@@ -1,0 +1,11 @@
+FROM mlops-csghub:v2.7.0-ce-local2
+
+COPY csghub-server-local /opt/csghub/embedded/bin/csghub-server-local
+COPY patch-model-tabs.py /opt/csghub/overrides/patch-model-tabs.py
+RUN chmod 755 /opt/csghub/embedded/bin/csghub-server-local \
+    && sed -i 's|/opt/csghub/embedded/bin/csghub-server|/opt/csghub/embedded/bin/csghub-server-local|' \
+       /opt/csghub/embedded/sv/server/templates/run.sample \
+       /opt/csghub/embedded/sv/temporal_worker/templates/run.sample \
+    && LD_LIBRARY_PATH=/opt/csghub/embedded/sv/gitaly/lib \
+       PYTHONHOME=/opt/csghub/embedded/sv/gitaly \
+       /opt/csghub/embedded/sv/gitaly/bin/python3.9 /opt/csghub/overrides/patch-model-tabs.py

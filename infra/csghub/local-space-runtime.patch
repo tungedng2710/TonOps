@@ -1,0 +1,199 @@
+diff --git a/api/handler/space.go b/api/handler/space.go
+index 867d55a2..e4ff5a82 100644
+--- a/api/handler/space.go
++++ b/api/handler/space.go
+@@ -203,7 +203,7 @@ func (h *SpaceHandler) Create(ctx *gin.Context) {
+ 	if err != nil {
+ 		if errors.Is(err, errorx.ErrForbidden) {
+ 			httpbase.ForbiddenError(ctx, err)
+-		} else if errors.Is(err, errorx.ErrDatabaseDuplicateKey) {
++		} else if errors.Is(err, errorx.ErrDatabaseDuplicateKey) || errors.Is(err, errorx.ErrBadRequest) {
+ 			httpbase.BadRequestWithExt(ctx, err)
+ 		} else {
+ 			slog.ErrorContext(ctx.Request.Context(), "Failed to create space", slog.Any("error", err))
+diff --git a/common/types/space.go b/common/types/space.go
+index 2bdffb71..8ed2540c 100644
+--- a/common/types/space.go
++++ b/common/types/space.go
+@@ -76,8 +76,8 @@ type CreateSpaceReq struct {
+ 	Env           string `json:"env"`
+ 	Secrets       string `json:"secrets"`
+ 	Variables     string `json:"variables"`
+-	ResourceID    int64  `json:"resource_id" binding:"required"`
+-	ClusterID     string `json:"cluster_id" binding:"required"`
++	ResourceID    int64  `json:"resource_id" binding:"min=0"`
++	ClusterID     string `json:"cluster_id"`
+ 	OrderDetailID int64  `json:"order_detail_id"`
+ 	MinReplica    int    `json:"min_replica" example:"0" binding:"min=0"`
+ }
+diff --git a/component/space.go b/component/space.go
+index 0343a25e..6607bb30 100644
+--- a/component/space.go
++++ b/component/space.go
+@@ -101,21 +101,31 @@ func (c *spaceComponentImpl) CreateWithFiles(ctx context.Context, req types.Crea
+ 	req.Nickname = nickname
+ 	req.RepoType = types.SpaceRepo
+ 	req.Readme = generateReadmeData(req.License)
+-	resource, err := c.spaceResourceStore.FindByID(ctx, req.ResourceID)
+-	if err != nil {
+-		return nil, errorx.ErrResourceNotFound
+-	}
+-	_, err = c.repoComponent.CheckAccountAndResource(ctx,
+-		types.CheckResourceAndAccountReq{
+-			UserName:      req.Username,
+-			ClusterID:     req.ClusterID,
+-			OrderDetailID: req.OrderDetailID,
+-			CurrentUser:   req.Username,
+-		},
+-		resource)
+-	if err != nil {
+-		slog.ErrorContext(ctx, "CheckAccountAndResource failed", slog.Any("error", err))
+-		return nil, err
++	repositoryOnly := req.ResourceID == 0 && req.ClusterID == "" &&
++		os.Getenv("CSGHUB_ALLOW_REPOSITORY_ONLY_SPACES") == "1"
++	var hardware, sku string
++	var err error
++	if !repositoryOnly {
++		if req.ResourceID == 0 || req.ClusterID == "" {
++			return nil, errorx.BadRequest(errors.New("Select both a compute cluster and a resource."), nil)
++		}
++		resource, err := c.spaceResourceStore.FindByID(ctx, req.ResourceID)
++		if err != nil {
++			return nil, errorx.ErrResourceNotFound
++		}
++		if localSpaceEndpoint(req.Namespace+"/"+req.Name, req.ClusterID) == "" {
++			_, err = c.repoComponent.CheckAccountAndResource(ctx,
++				types.CheckResourceAndAccountReq{
++					UserName: req.Username, ClusterID: req.ClusterID,
++					OrderDetailID: req.OrderDetailID, CurrentUser: req.Username,
++				},
++				resource)
++			if err != nil {
++				slog.ErrorContext(ctx, "CheckAccountAndResource failed", slog.Any("error", err))
++				return nil, err
++			}
++		}
++		hardware, sku = resource.Resources, strconv.FormatInt(resource.ID, 10)
+ 	}
+ 
+ 	var templatePath string
+@@ -139,9 +149,9 @@ func (c *spaceComponentImpl) CreateWithFiles(ctx context.Context, req types.Crea
+ 		DriverVersion: req.DriverVersion,
+ 		CoverImageUrl: req.CoverImageUrl,
+ 		Env:           req.Env,
+-		Hardware:      resource.Resources,
++		Hardware:      hardware,
+ 		Secrets:       req.Secrets,
+-		SKU:           strconv.FormatInt(resource.ID, 10),
++		SKU:           sku,
+ 		Variables:     req.Variables,
+ 		Template:      req.Template,
+ 		ClusterID:     req.ClusterID,
+@@ -178,7 +188,7 @@ func (c *spaceComponentImpl) CreateWithFiles(ctx context.Context, req types.Crea
+ 		DriverVersion: req.DriverVersion,
+ 		Template:      resSpace.Template,
+ 		Env:           req.Env,
+-		Hardware:      resource.Resources,
++		Hardware:      hardware,
+ 		Secrets:       req.Secrets,
+ 		Variables:     resSpace.Variables,
+ 		CoverImageUrl: resSpace.CoverImageUrl,
+@@ -715,6 +725,9 @@ func persistedSpaceStatus(space *database.Space, deploy *database.Deploy) types.
+ 		}
+ 		return types.SpaceStatus{Status: SpaceStatusNoAppFile}
+ 	}
++	if localSpaceEndpoint(space.Repository.Path, space.ClusterID) != "" {
++		return localSpaceStatus(context.Background(), space.Repository.Path)
++	}
+ 	if deploy == nil {
+ 		return types.SpaceStatus{Status: SpaceStatusStopped}
+ 	}
+@@ -953,6 +966,10 @@ func (c *spaceComponentImpl) Deploy(ctx context.Context, namespace, name, curren
+ 	if err := c.requireSpaceOperationPermission(ctx, namespace, space, currentUser); err != nil {
+ 		return -1, err
+ 	}
++	if space.SKU == "" && space.ClusterID == "" {
++		return -1, errorx.ErrForbiddenMsg("This Space has no compute runtime. Configure a Runner or connect a local runtime to start it.")
++	}
++
+ 	if !space.HasAppFile {
+ 		return -1, errorx.NoEntryFile(errors.New("no app file"),
+ 			errorx.Ctx().
+@@ -1254,6 +1271,10 @@ func (c *spaceComponentImpl) status(ctx context.Context, s *database.Space) (typ
+ 			Status: SpaceStatusNoAppFile,
+ 		}, nil
+ 	}
++	if localSpaceEndpoint(s.Repository.Path, s.ClusterID) != "" {
++		return localSpaceStatus(ctx, s.Repository.Path), nil
++	}
++
+ 	// get latest Deploy for space by space id
+ 	deploy, err := c.deployTaskStore.GetLatestDeployBySpaceID(ctx, s.ID)
+ 	if err != nil || deploy == nil {
+@@ -1592,6 +1613,9 @@ func (c *spaceComponentImpl) getEndpoint(svcName string, space *database.Space)
+ 	if space == nil {
+ 		return ""
+ 	}
++	if endpoint := localSpaceEndpoint(space.Repository.Path, space.ClusterID); endpoint != "" {
++		return endpoint
++	}
+ 	return buildSpaceEndpoint(svcName, space.Sdk, c.publicRootDomain, c.serverBaseUrl)
+ }
+ 
+diff --git a/component/space_local_runtime.go b/component/space_local_runtime.go
+new file mode 100644
+index 00000000..7fa877e5
+--- /dev/null
++++ b/component/space_local_runtime.go
+@@ -0,0 +1,51 @@
++package component
++
++import (
++	"context"
++	"encoding/json"
++	"net/http"
++	"os"
++	"time"
++
++	"opencsg.com/csghub-server/common/types"
++)
++
++const localSpaceCluster = "local-docker"
++
++var localSpaceHealthClient = &http.Client{
++	Timeout:       800 * time.Millisecond,
++	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
++}
++
++var localSpaceRuntimes = func() map[string]string {
++	var runtimes map[string]string
++	if err := json.Unmarshal([]byte(os.Getenv("CSGHUB_LOCAL_SPACE_RUNTIMES")), &runtimes); err != nil {
++		return nil
++	}
++	return runtimes
++}()
++
++// A deployment can bind explicitly configured Spaces to their Docker runtimes.
++func localSpaceEndpoint(repoPath, clusterID string) string {
++	if clusterID != localSpaceCluster || repoPath == "" || localSpaceRuntimes[repoPath] == "" {
++		return ""
++	}
++	return "/local-spaces/" + repoPath + "/"
++}
++
++func localSpaceStatus(ctx context.Context, repoPath string) types.SpaceStatus {
++	status := types.SpaceStatus{Status: SpaceStatusStopped}
++	req, err := http.NewRequestWithContext(ctx, http.MethodGet, localSpaceRuntimes[repoPath], nil)
++	if err != nil {
++		return status
++	}
++	response, err := localSpaceHealthClient.Do(req)
++	if err != nil {
++		return status
++	}
++	defer response.Body.Close()
++	if response.StatusCode == http.StatusOK {
++		status.Status = SpaceStatusRunning
++	}
++	return status
++}
